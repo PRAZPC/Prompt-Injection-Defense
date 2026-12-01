@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Python & ML artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+data/
+checkpoints/
+wandb/
+.ipynb_checkpoints/
