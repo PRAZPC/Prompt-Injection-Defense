@@ -9,8 +9,8 @@ We are building a retrieval-augmented generation pipeline with document ingestio
 ## Setup sequence
 
 1. Find the existing repository root with `git rev-parse --show-toplevel`. Check `git remote -v`, `git status -sb`, Python version, the current environment, requirements.txt and any docs/team-setup.md. Preserve local edits. Do not clone again, reset, push or overwrite anything.
-2. Git ignores checkpoints/ and data/. Look for scripts/check_seed42.py and checkpoints/deberta-v3-base/seed-42/final_model/. If missing, check Downloads for Prazwal’s private team-seed42.zip (748,853,347 bytes). If unavailable, tell me exactly what to request from Prazwal. Continue with environment setup and role planning. Do not silently substitute the base model or the older bert_filter export.
-3. Inspect the archive paths first. Extract into the repository root beside README.md. If files conflict, stage the archive in a temporary folder and compare before copying missing files. The ZIP supplies docs/team-setup.md, scripts/check_seed42.py and seven files under final_model/ — model.safetensors, config.json, tokenizer.json, tokenizer_config.json, special_tokens_map.json, spm.model and added_tokens.json. Avoid an extra team-seed42/ directory.
+2. Git supplies docs/team-setup.md and scripts/check_seed42.py. Git ignores checkpoints/ and data/. Look for the local model at `checkpoints/deberta-v3-base/seed-42/final_model/`. If files are missing, use `models/deberta-v3-base-seed-42/final_model/` in the Google Drive folder Prazwal shared with me. If you lack access, ask me to download those files while you continue with environment setup.
+3. Place these seven files directly under the local `final_model/` directory: model.safetensors, config.json, tokenizer.json, tokenizer_config.json, special_tokens_map.json, spm.model and added_tokens.json. If Drive packages the download as a ZIP, unpack it first and copy the seven files into that directory. Compare any existing files before replacing them.
 4. Use a working project virtual environment or create one with Python 3.11. Check the existing dependency constraints first. The original Git requirements file was empty. If it still is, the following Windows PowerShell commands cover the classifier check. Skip creation if the environment already works. Adapt paths to .venv/bin/python on macOS/Linux.
 
 ```powershell
@@ -20,7 +20,7 @@ python -m venv .venv
 ```
 
 5. Check for both “Seed-42 weights verified” and “CPU inference OK”. The script checks SHA-256, the label mapping (0 BENIGN, 1 MALICIOUS) and a finite output for one sentence. Prazwal saw 0.000024 for “The library closes at six.” Small numerical differences are acceptable. If it fails, diagnose the actual error and rerun. Record Python, torch and transformers versions and the observed output.
-6. Check git status again. Keep model weights, data, ZIPs, secrets and .venv out of Git. Leave shared setup files for Prazwal to commit. Tell me what passed, what is blocked and what I should report back. Stop after setup and a suggested first task unless I ask you to implement it.
+6. Check git status again. Keep model weights, data, ZIPs, secrets and .venv out of Git. Tell me what passed, what is blocked and what I should report back. Stop after setup and a suggested first task unless I ask you to implement it.
 
 ## My first task
 

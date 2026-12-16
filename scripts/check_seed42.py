@@ -11,7 +11,7 @@ def main():
                  "tokenizer_config.json", "special_tokens_map.json", "spm.model",
                  "added_tokens.json"):
         if not (MODEL / name).is_file():
-            raise SystemExit(f"Missing {MODEL / name}. Extract the ZIP at the repository root.")
+            raise SystemExit(f"Missing {MODEL / name}. See docs/team-setup.md for the Drive download.")
     with (MODEL / "model.safetensors").open("rb") as weights:
         if hashlib.file_digest(weights, "sha256").hexdigest() != EXPECTED:
             raise SystemExit("Weights differ from Prazwal's seed-42 export. Check the copy.")

@@ -1,15 +1,14 @@
 # Team setup | Prompt-Injection-Defense
 
-Each person works in their own clone. All paths below start at the folder containing README.md. Keep the same relative paths on every PC. Use GitHub for code and share the seed-42 ZIP privately with authorized teammates. Prazwal keeps the original Colab export as the master copy.
+Each person works in their own clone. All local paths below start at the folder containing README.md. Get the code from GitHub and the model from the Google Drive folder Prazwal shared with the team.
 
 ## First setup on Windows
 
-Install Git and Python 3.11. In PowerShell, skip the clone step if you already have the repo. Put team-seed42.zip in Downloads. Extract once into a clean clone. If files already exist, compare before replacing anything.
+Install Git and Python 3.11. If you already cloned the repo, open that clone and run `git pull --ff-only origin main` from `main`. Otherwise clone it from GitHub.
+
+In the shared Drive folder, open `models/deberta-v3-base-seed-42/final_model/`. Download the seven inference files listed below and place them directly in `checkpoints/deberta-v3-base/seed-42/final_model/` inside the clone. If Drive wraps the folder download in a ZIP, extract it and copy those files into the local destination. The CPU check uses that exact path. Training checkpoints and datasets are optional for this step.
 
 ```powershell
-git clone https://github.com/PRAZPC/Prompt-Injection-Defense.git
-cd Prompt-Injection-Defense
-Expand-Archive -LiteralPath "$HOME\Downloads\team-seed42.zip" -DestinationPath .
 python --version
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch transformers==4.48.3 sentencepiece protobuf pytest
@@ -17,9 +16,7 @@ python -m venv .venv
 git status --short
 ```
 
-The install command covers the classifier check and pytest. The original Git requirements file was empty. The Transformers version matches the saved model config. A successful check prints “Seed-42 weights verified” and “CPU inference OK”. It verifies the weights, labels and a single prediction. It does not validate accuracy. A missing file usually means the ZIP was extracted one folder too deep. In VS Code select the interpreter at .venv/Scripts/python.exe.
-
-The ZIP contains this guide, the check script and the inference files. Until the guide and script are merged, Git can show them as untracked. Let Prazwal submit them once. Keep personal feature commits limited to the files you own.
+The install command covers the classifier check and pytest. The Transformers version matches the saved model config. A successful check prints “Seed-42 weights verified” and “CPU inference OK”. It verifies the weights, labels and a single prediction. If the check reports a missing file, confirm that the model files sit directly under the local `final_model/`. In VS Code select the interpreter at `.venv/Scripts/python.exe`.
 
 ## Where everything goes
 
@@ -63,7 +60,7 @@ Prompt-Injection-Defense/
 
 ## Choose the files you need
 
-- **Using the detector** requires only the ZIP and Python dependencies. Load final_model with local_files_only=True. The old bert_filter and earlier-seed-42 folders are separate exports. Never substitute them for the shared model. No training_args.bin is needed for inference.
+- **Using the detector** requires the seven inference files and Python dependencies. Load final_model with local_files_only=True. Use the seed-42 Drive export for this check. No training_args.bin is needed for inference.
 - **Reviewing results** requires the optional metrics and evaluation folders. Use held-out predictions only for final reporting.
 - **Reproducing training** requires a separate authorized copy of data/processed/filter/colab-seed-42, the actual Colab training notebook, settings and environment versions. Preserve the directory tree. Read either CSV or Parquet per split. Use train for fitting, validation for threshold selection and test_all only for final scoring. The scaffold src/train/filter_bert.py alone cannot reproduce Colab. Keep a reviewed notebook in notebooks/ after removing secrets, private outputs and personal paths.
 - **Resuming an interrupted run** requires its complete trusted checkpoint directory including optimizer, scheduler and trainer state. Keep new experiments under checkpoints/deberta-v3-base/<new-run-id>/ so seed-42 stays unchanged.
