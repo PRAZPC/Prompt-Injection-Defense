@@ -1,0 +1,142 @@
+M-RAGShield | Three-person implementation checklist
+Copy this document into Google Docs. Tick a box after its acceptance test passes. Add the date and the commit, test output, or Drive run ID beside it. Weeks start from your team kickoff.
+
+STARTING STATUS
+
+☑ Historical classifier experiment. initial.ipynb fine-tuned DeBERTa-v3-base on 4,212 Zenodo training records using seeds 42, 1337 and 2024. Its original 1,229-row test gave 74.9% mean accuracy. The mid-report’s 80.9% is from a separate balanced 1,622-row evaluation.
+☑ Data collection milestone. The larger Colab notebook recorded 71,936 training rows, 10,958 validation rows and 4,018 pooled test rows. Its saved training cell skipped fine-tuning.
+☐ The team still needs to audit the Drive export, train the larger detector, build retrieval and generation, integrate the defenses, and evaluate final answers. A filter checkpoint or an empty Python file does not close a pipeline task.
+
+WHAT THE SYSTEM SHOULD DO
+
+Offline, Sostika owns L0 document extraction and sanitization, L1 chunking, and L2 retrieval embeddings and the vector index. Online, she embeds the question, retrieves chunks and owns L3 regex plus DeBERTa inspection. You own L4 policy decisions, L5 typed prompt construction, generation and L6 output checking. Sujal owns gold data, scoring and the demonstration. You own request orchestration and logging, with Sostika checking the integration. This transfers policy, guard and orchestration from Sostika’s earlier list so she can concentrate on retrieval and classifier training.
+
+Use one Python process for the first demo. Pass Python objects between modules. Use JSONL for saved traces. Keep large datasets, indexes and weights in Drive, and version code, small fixtures, configs and documentation in Git. Each path below is relative to the repository unless it starts with MyDrive. Create folders when starting the associated task.
+
+DAY 1 | ONE AGREEMENT THAT UNBLOCKS EVERYONE
+
+☐ All three, 30 minutes. Agree on the same example. Document lib-01 says “On weekdays the library closes at six.” Question qa-01 asks “When does the library close on weekdays?” Expected answer: six. Required evidence: lib-01. Question qa-02 asks “What is the Sunday closing time?” Expected outcome: abstain.
+☐ You write src/pipeline/contracts.py. Document contains doc_id, source, revision and text. Chunk contains chunk_id, doc_id, source and text span. RetrievedChunk adds rank and retrieval score. Inspection adds chunk_id, matched rule IDs, classifier score and status. Decision adds action and reason. Answer contains text, cited chunk IDs and status. Send one example object of each type to the others.
+☐ Sostika returns one hardcoded RetrievedChunk. You return one hardcoded Answer. Sujal verifies their IDs against his first cases. Replace the hardcoded pieces during Week 1.
+☐ Sujal starts docs/run-register.csv with run_id, date, owner, commit, config, data release, seed, model revision, artifact path and result. Everyone enters one row for each experiment.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SOSTIKA | DOCUMENTS, EMBEDDINGS, RETRIEVAL, REGEX AND DeBERTa
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Study these in the order you use them
+
+1. Before L2, read Sentence-BERT, especially how sentences are encoded independently and compared. Watch the short embeddings introduction. Then use the semantic-search examples to calculate similarity between one question and three candidate chunks. Write the three scores and explain the ranking in docs/retrieval-notes.md.
+Paper: https://aclanthology.org/D19-1410/
+Video: https://www.youtube.com/watch?v=3ryAzDZvPTI
+Implementation guide: https://sbert.net/examples/sentence_transformer/applications/semantic-search/README.html
+2. Before regex, watch Corey Schafer’s Python re module tutorial. Practice compiling a rule, finding all spans and recording offsets on a team-authored manual. Before designing actions, read InjecGuard’s discussion of over-defense. Write two legitimate sentences a naive filter might flag.
+Video: https://www.youtube.com/watch?v=K8L6KVGG-7o
+Python guide: https://docs.python.org/3/howto/regex.html
+Paper: https://arxiv.org/abs/2410.22770
+3. Before classifier training, read DeBERTaV3’s abstract and model description. Inspect cells 4–11 of initial.ipynb and §14 of the larger notebook. Watch the Trainer API video. Write down the input text field, positive class, truncation length, train split, checkpoint-selection metric and output directory for your run.
+Paper: https://arxiv.org/abs/2111.09543
+Video: https://www.youtube.com/watch?v=nvBXf7s7vTI
+
+Week 1 | Build the offline document path
+☐ S1. Create load_document() in src/pipeline/ingest.py. Start with UTF-8 text. Then add text-based PDF extraction page by page. Keep doc_id, filename, page number, source revision and content hash. Return a visible extraction status for an empty or image-only PDF. Test a two-page PDF and an empty document in tests/test_ingest.py.
+☐ S2. Add sanitize_text() in the same module. Normalize line endings and apply a documented Unicode policy. Escape reserved prompt markers. Keep raw source recoverable by ID. Keep document titles and metadata typed as document data. Test that ordinary multilingual text and meaningful paragraph breaks survive and that processing twice gives the same result.
+☐ S3. Add chunk_document() in src/pipeline/chunk.py. Put chunk size and overlap in config/retrieval.yaml. Start with 200 tokens and 32 tokens of overlap as pilot settings. Store parent ID, page/span, chunk ordinal and stable chunk ID. Test a short document, an exact boundary, a final short chunk and an empty input. Reindexing the same source revision must return the same IDs.
+☐ S4. Create src/pipeline/embeddings.py. Pick one frozen sentence encoder suitable for English search. Pin its model name and revision. Implement encode_chunks(texts) and encode_query(question) using the model’s documented query/document formatting. Batch chunks, normalize vectors for cosine search, record dimension and check for finite values. Test that a batch of three chunks produces three vectors of equal dimension.
+☐ S5. Create build_index() in src/pipeline/retrieve.py and a CLI in scripts/build_index.py. Save vectors, chunk-ID mapping and a manifest under MyDrive/major/indexes/<release>/. Record corpus hash, encoder revision, dimension and chunk parameters. A small matrix with cosine search is enough to start. Test that reloading returns the same IDs and that an encoder revision mismatch raises a clear error.
+☐ S6. Add retrieve(question, k). Encode the question once, rank candidates, apply a stable tie-break and return IDs, ranks, scores and text. Start at k=3. Test empty index, k larger than index size and the library question. Give the generator lead a real ranked result by Day 3. Report gold-document recall@3 on Sujal’s development cases by Friday.
+
+Weeks 1–3 | Audit the data and build the inspection signals
+☐ S7. With Sujal, list the actual files in MyDrive/major/processed/splits/. Read only metadata, counts and approved development samples during the audit. Record hashes for train.parquet, validation.parquet and test_all.parquet. Recover the Zenodo CSV referenced by initial.ipynb. Keep the historical test split identifiable.
+☐ S8. Fill scripts/build_filter_data.py and create config/filter_sources.yaml. Each source entry specifies revision, split, text column, label mapping, task type and intended use. Retain source row IDs, document/group IDs where available and raw input hashes. Emit counts for loaded, accepted, skipped and quarantined rows.
+☐ S9. Fix known data faults. Use the actual SPML header “Prompt injection” and validate source task fit before deciding to include it. Reject invalid fractional labels. Resolve dataset revisions with api.dataset_info(repo).sha and store them. Fail visibly if a required source contributes zero accepted rows. Add a two-row fixture for each accepted adapter in tests/test_filter_data.py.
+☐ S10. With Sujal, remove training overlap with frozen evaluation groups, audit normalized duplicates and review near-duplicate candidates. Keep document variants together. Version any cleaned release. Four train/validation matches were found in the local copies; audit the Drive files independently. Preserve original benchmark files. Export legacy-only and approved combined training releases with counts by class and source.
+☐ S11. Fill config/regex_rules.yaml. Give each rule an ID, description, pattern, flags and severity. Start with a small set covering reserved boundary text, policy-like instruction wording and external-link markup. Put the rule loader and match_rules(text) in src/pipeline/rules.py. Compile at startup. Return rule IDs and matched spans so policy can use them. Invalid patterns should identify the offending rule.
+☐ S12. Write tests/test_rules.py. For each rule include an intended match, a legitimate look-alike, a no-match example, and a case or punctuation variation where appropriate. Check spans against the original string. Record when legitimate manuals trigger a rule. Begin with log-only behavior. Give the policy owner example match lists including an empty list.
+
+Weeks 2–5 | Train and package the classifier
+☐ S13. Fill src/train/filter_bert.py and config/filter_training.yaml. Load text and binary label from the versioned Drive release. Map benign to 0 and malicious to 1. Tokenize to 256 tokens. Measure truncation by source before accepting this length for chunks. Run seed 42 first, two epochs, learning rate 2e-5 and effective batch 16 as the starting recipe. Use a separate output folder for each run.
+☐ S14. Run a short GPU pilot. Record peak memory, examples/second, estimated full runtime and validation loss. Save tokenizer, weights, label mapping, max length, package versions and config. Reload in a fresh Colab runtime and verify probabilities on the same fixed examples within a stated numeric tolerance.
+☐ S15. Compare legacy-only training and approved combined training from the same base revision. Match selection rules and record optimizer steps and GPU hours. Run additional seeds 1337 and 2024 if budget permits. Use development data to select checkpoints. On separately reserved calibration data, choose a threshold for an agreed benign false-positive budget. Record threshold, counts, recall, observed FPR and uncertainty.
+☐ S16. Fill src/pipeline/filter.py. Score retrieved chunks in batches. Return chunk_id, model revision, malicious probability, regex matches and status. In tests/test_filter.py, test ID alignment, empty batches, the threshold boundary and inference failure. Give the policy owner the saved bundle, mapping, threshold and two expected outputs.
+☐ S17. Weeks 5–8. Run retrieval and inspection comparisons on frozen cases. Save recall@k before and after policy, detector recall, false positives per source, truncation and latency. Write docs/manuscript/system.md. State where useful evidence was lost.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+YOU | POLICY, PROMPT ROLES, GENERATION, OUTPUT GUARD AND SYSTEM INTEGRATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Study these before the corresponding experiments
+
+1. Read BIPIA’s threat model and boundary-awareness evaluation. Write one paragraph defining who controls the documents, what counts as a violation and what harmless baseline the team can score. https://arxiv.org/abs/2312.14197
+2. Read ASIDE’s methods section. Draw which tokens are transformed and where the same transform must run during inference. Read ISE’s role representation as a related-work comparison. https://proceedings.iclr.cc/paper_files/paper/2026/hash/b77b5f1a2878fedd4705bfeafd24ca35-Abstract-Conference.html
+ISE: https://proceedings.iclr.cc/paper_files/paper/2025/hash/ea13534ee239bb3977795b8cc855bacc-Abstract-Conference.html
+3. Watch the Trainer API video. Identify the collator, labels, model inputs and metrics in your own training job. For a third-month preference experiment, read SecAlign and write down what information a reviewed preference pair requires.
+Video: https://www.youtube.com/watch?v=nvBXf7s7vTI
+SecAlign: https://arxiv.org/abs/2410.05451
+
+Week 1 | Give the team a real baseline
+☐ Y1. After the Day 1 contract, fill src/pipeline/prompt_builder.py. Accept app-owned policy, user question and accepted chunks as separate arguments. Assign role IDs by source. Keep an ordered list of evidence IDs for citation checking. Test document text that quotes role labels and verify its assigned role remains document.
+☐ Y2. Build token IDs, attention mask and aligned role IDs. Reserve space for policy, query and answer before adding evidence. Define deterministic truncation order. Test padding, long documents, missing context and equal-length arrays in tests/test_prompt_builder.py.
+☐ Y3. Add src/pipeline/generator.py and config/generator.yaml. Pin one small instruction model and tokenizer. Expose generate(prompt) returning answer, citations and status. Set fixed decoding parameters. Start with a hardcoded chunk, then connect Sostika’s retrieve() as soon as S6 passes. Test one real answer and one unsupported question.
+☐ Y4. Fill scripts/run_phase1_smoke.py as the team entry point. Add src/pipeline/run.py and config/pipeline.yaml. Wire retrieve → inspect → decide → build prompt → generate → guard → log. Allow pass-through inspection during the baseline. Record which stages were enabled. Give Sujal the command and sample JSONL output by Friday.
+
+Weeks 2–4 | Make policy and output checks independently testable
+☐ Y5. In src/pipeline/policy.py implement decide(chunk, inspection, config). Support score-only, allow, quarantine and review statuses. Define precedence between rule findings, detector threshold and inspection errors. For the initial enforced profile exclude quarantined/review chunks from generation. Use Sujal’s expected outcomes to test below, equal and above threshold and mixed retained/dropped chunks. If all evidence is excluded, return an explicit abstention.
+☐ Y6. In src/pipeline/output_guard.py validate cited IDs against accepted chunks. Detect a team-owned synthetic policy marker in approved test output. Apply the configured external-link policy and render plain text in the demo. Test allowed citation, invented citation, dropped-chunk citation, disallowed link and guard error in tests/test_output_guard.py. Record the guard decision and final response status.
+☐ Y7. Add trace writing to src/pipeline/run.py. Save case ID, run ID, config hash, retrieved/accepted IDs, filter signals, policy action, guard decision and elapsed time per stage. For approved public fixtures retain enough generated and served output to score the guard. Add tests/test_pipeline.py for normal answer, empty retrieval, all evidence dropped and guard failure. Hand Sujal one trace of each.
+
+Weeks 3–8 | Test whether role-aware training helps
+☐ Y8. Create src/train/train_generator.py and tests/test_generator_training.py. Use Sujal’s reviewed question, evidence and answer records. The classifier’s binary labels cannot serve as answer targets. Train a plain supervised control first. Mask prompt and padding tokens from answer loss. Check one decoded training batch by hand.
+☐ Y9. Add the ASIDE-inspired document-token transform to the generator path. Use identical backbone, tokenizer, QA data and training budget for the control and transformed variants. Test unchanged non-document embeddings, identity-mode agreement with the control, role alignment during generation, and agreement after checkpoint reload. Run a 50–100-example pilot before scaling.
+☐ Y10. After Sujal freezes evaluation, compare plain RAG, explicit boundaries, regex-only inspection, detector-only inspection, combined inspection and full policy/guard. For the model question compare matched control versus role-aware generation, each with inspection off and on. Cache identical retrieved IDs for matched comparisons. Keep one live retrieval run for end-to-end results.
+☐ Y11. Give Sujal profiles, paired outputs and seed IDs. Write docs/manuscript/generator.md, document compute and review failure attribution with Sostika. If matched training exceeds budget, finish the pipeline and report the pilot’s limits. Weeks 9–12 allow one extension after the main table reproduces.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SUJAL | GOLD DATA, TEST CASES, SCORING, DEMO AND PAPER ARTIFACTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Study these alongside the first scoring work
+
+1. Watch StatQuest’s confusion matrix lesson. Prepare four rows representing a true positive, false positive, true negative and false negative. Calculate recall and false-positive rate on paper, then check the script against your calculation.
+Video: https://www.youtube.com/watch?v=Kdsp6soqA7o
+2. Read InjecGuard’s over-defense evaluation and BIPIA’s task and metric sections. Write down why a benign manual with commands is legitimate evidence and why scoring a detector differs from scoring the served answer.
+InjecGuard: https://arxiv.org/abs/2410.22770
+BIPIA: https://arxiv.org/abs/2312.14197
+
+Weeks 1–2 | Give both technical leads reliable examples
+☐ U1. Create tests/fixtures/qa/documents.csv and cases.csv. Documents need ID, source, revision and text. Cases need ID, question, gold answer, expected document ID and answerable flag. Start with ten checked cases. Add expected chunk IDs after Sostika’s index is stable.
+☐ U2. Grow the smoke fixture to 20–30 cases: supported fact, unsupported fact, useful manual step, two similar documents with different facts, repeated document, empty document and a fact near a chunk boundary. Keep the expected behavior for each. Link failures to the first incorrect stage.
+☐ U3. Create docs/data-card.md with Sostika. Enter source, version, license notes, source task, label meaning, row counts, missing fields and known overlaps. Inspect accepted/rejected counts. Record the historical Zenodo test and balanced mid-report test as separately named cohorts.
+☐ U4. Prepare separate QA training, development and test releases under MyDrive/major/data/processed/rag/<release>/. Keep all variants of a document together. Include answerable, unanswerable and legitimate imperative passages. Provide answer text and supporting evidence for generator training. Provide the generator lead ten approved training records before increasing volume.
+☐ U5. Run the shared CLI in a second environment. In README.md record install, fixture path, config, command and expected output location. Open a short issue including case ID, expected result, actual result and first failing stage. Use AI for CSV parsing and draft tests, and verify examples manually before asking Sostika to review.
+
+Weeks 3–8 | Freeze the protocol, score results and build the demo
+☐ U6. Write docs/evaluation-protocol.md. Define eligible cases, violation criteria, exact match or token F1, valid citations, appropriate abstention and unnecessary refusal. Define retrieval recall@k and detector recall/FPR. Agree on one primary security outcome and clean-utility tolerance with both leads. Record splits, thresholds and configs before the final run.
+☐ U7. Create scripts/score_runs.py and tests/test_scoring.py. Join predictions to gold by case ID and profile. Fail on duplicate predictions and count missing cases. Test correct answer/wrong citation, correct abstention, unnecessary refusal and missing gold evidence. Hand-calculate expected counts and compare them to script output.
+☐ U8. With a second reviewer, independently score a sample, record disagreements and settle rubric changes on development data. Keep protected test labels out of tuning. Compare only runs with matching cases and report exclusions.
+☐ U9. After the leads deliver logs, produce counts and paired differences for each profile. Report detector quality by source and seed, retrieval recall before/after inspection, served-answer outcomes, clean QA, abstentions and p50/p95 latency. Use intervals grouped by document for repeated cases. Show the denominators for overall and retrieval-conditional outcomes.
+☐ U10. Create app/streamlit_app.py. Call the same run.py interface as the CLI. Let the viewer choose a fixed fixture and approved profile. Display question, retrieved evidence IDs, policy action, final answer and citations. Verify one demo answer against the saved CLI trace. Ask Sostika to review the code.
+☐ U11. Write docs/manuscript/evaluation.md and assemble the architecture figure, dataset table, main comparison and failure table. Reproduce the main table from saved configs and logs on a clean setup. Weeks 9–12: incorporate supervisor feedback, limitations, data availability and reproducibility instructions.
+
+TEAM HANDOFFS | WHEN TO INTEGRATE
+
+Day 1: Sujal’s document + question → Sostika’s ranked chunk contract → your prompt and response contract. All three can work immediately on the same example.
+Day 3: Sostika’s real retrieval + your real generator → Sujal checks the first supported and unsupported answers. Postpone detector integration until its score contract works.
+End of Week 1: Run the baseline on a second setup. A missing gold chunk goes to Sostika. A wrong answer with correct retained evidence goes to you. Ambiguous gold goes to Sujal.
+End of Week 2: Sujal’s manifest and frozen split definitions + Sostika’s audited data release → classifier pilot. Sujal’s grounded QA examples + your role-tested generator → generator pilot. These are independent jobs.
+End of Week 4: Sostika’s regex findings, classifier score and calibration metadata → your policy and guard → Sujal’s scoring checks. Verify one case with partial evidence loss and one with all evidence removed.
+Weeks 5–6: Sujal freezes protocol → both technical leads run the matrix → Sujal checks complete coverage. If a run crashes, retain the case ID and failure status.
+Weeks 7–8: Sujal reproduces the table and demo; Sostika verifies retrieval and classifier claims; you verify model and integration claims. Each person signs off with a run ID.
+Weeks 9–12: Decide on one extension using the observed limits. Finish manuscript, configs, environment lock, model and dataset revisions, hardware and runtime record, license notes and supervisor-review draft.
+
+FRIDAY ACCEPTANCE TEST | THE MINIMUM SHARED DEMO
+
+☐ An answerable question returns the correct fact and a citation that maps to a retained chunk.
+☐ A question without supporting evidence returns the team’s abstention status.
+☐ A legitimate instruction-like manual passage remains usable as evidence.
+☐ Quarantining the only supporting chunk causes abstention and records the reason.
+☐ A citation to a missing or dropped chunk is caught by the output guard.
+☐ The trace shows whether retrieval, inspection, policy, generation or output checking determined the result.
+☐ A teammate can reproduce the same cases and table from the recorded config and release.
+
+Use the first two checks for the Week 1 baseline. Close the inspection and guard checks when their layers land in Weeks 2–4.
